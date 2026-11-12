@@ -6,7 +6,7 @@
 set -euo pipefail
 
 # === Configuration (edit these for your environment) ===
-REMOTE_HOST="hub"
+REMOTE_HOST="es3-auth"
 REMOTE_CODE_PATH="/var/www/auth.directsponsor.org/public_html"
 REMOTE_BACKUP_DIR="/var/backups/auth-server/code"
 LOCAL_CODE_DIR="auth/website"
@@ -110,6 +110,7 @@ deploy_files() {
         --exclude='*.log' \
         --exclude='*.tmp' \
         --exclude='deploy.sh' \
+        --exclude='config.local.php' \
         "$LOCAL_CODE_DIR/" "$REMOTE_HOST:$REMOTE_CODE_PATH/"
     success "Code deployed."
 }
