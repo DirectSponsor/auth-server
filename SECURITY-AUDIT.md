@@ -6,10 +6,6 @@ DO NOT COMMIT secrets or credential values into this file.
 
 ## Still to do
 
-**H1. JWT delivered in URL query parameter (?jwt=)**
-Appears in Apache access logs, browser history, Referer headers.
-Fix: switch to fragment (#jwt=) so token never reaches the server.
-Needs auth.js changes on every network site — coordinate as a separate piece of work.
 
 **H2. JWT stored in localStorage**
 XSS on any network site can steal the shared session.
@@ -56,6 +52,12 @@ createJWT() hardcodes HS256. Remove the variable or use it.
 **C1 + C2. JWT secret was in git and was weak** (fixed 2026-10-21)
 Was "simple_secret_2025" written verbatim in roflfaucet/AGENTS.md.
 Rotated to 64-char random value stored in /etc/jwt-secret. Removed from all docs.
+
+**H1. JWT delivered in URL query parameter (?jwt=)** (fixed 2026-11-12)
+Appeared in Apache access logs, browser history, Referer headers.
+Fixed: auth server now redirects with #jwt= fragment (never reaches server); all four
+network sites (roflfaucet, directsponsor.net, clickforcharity.net, faucetlist.org) updated
+to read from location.hash and strip it after use.
 
 **C3. api/sync.php had no authentication and wildcard CORS** (fixed 2026-11-12)
 Any browser could POST to grant any user admin role or any balance.
