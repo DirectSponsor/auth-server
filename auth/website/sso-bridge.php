@@ -44,13 +44,26 @@ if (isset($_SESSION['user_id']) && isset($_SESSION['username'])) {
     // Session data from PHP
     const sessionData = <?php echo json_encode($sessionData); ?>;
     
-    // Send to parent window
-    // Note: Using '*' for target origin. For better security, you could restrict to specific origins.
-    if (window.parent && window.parent !== window) {
+    // Send to parent window - restrict to known network origins only
+    const allowedOrigins = [
+        'https://roflfaucet.com',
+        'https://www.roflfaucet.com',
+        'https://clickforcharity.net',
+        'https://www.clickforcharity.net',
+        'https://directsponsor.net',
+        'https://www.directsponsor.net',
+        'https://faucetlist.org',
+        'https://www.faucetlist.org',
+        'https://satoshihost.top',
+        'https://www.satoshihost.top',
+    ];
+    const parentOrigin = document.referrer ? new URL(document.referrer).origin : null;
+    const targetOrigin = (parentOrigin && allowedOrigins.includes(parentOrigin)) ? parentOrigin : null;
+    if (window.parent && window.parent !== window && targetOrigin) {
         window.parent.postMessage({
             type: 'directsponsor-sso',
             data: sessionData
-        }, '*');
+        }, targetOrigin);
         
         console.log('[SSO Bridge] Session data sent to parent:', sessionData.logged_in ? 'logged in' : 'not logged in');
     }

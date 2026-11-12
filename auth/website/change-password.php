@@ -43,10 +43,28 @@ if ($token) {
             $payload = json_decode(base64UrlDecode($payloadEncoded), true);
             
             if ($payload && isset($payload['exp']) && $payload['exp'] > time()) {
-                $authenticated = true;
-                $user_id = $payload['sub'];
-                $username = $payload['username'] ?? '';
-                $email = $payload['email'] ?? '';
+                // Also check token_version against DB if present in token
+                $versionOk = true;
+                if (isset($payload['tok_ver'])) {
+                    try {
+                        $vDb = getAuthDB();
+                        $vStmt = $vDb->prepare("SELECT token_version FROM users WHERE id = ?");
+                        $vStmt->execute([$payload['sub']]);
+                        $vRow = $vStmt->fetch();
+                        if (!$vRow || (int)$vRow['token_version'] !== (int)$payload['tok_ver']) {
+                            $versionOk = false;
+                        }
+                    } catch (Exception $e) {
+                        error_log("token_version check error: " . $e->getMessage());
+                        $versionOk = false;
+                    }
+                }
+                if ($versionOk) {
+                    $authenticated = true;
+                    $user_id = $payload['sub'];
+                    $username = $payload['username'] ?? '';
+                    $email = $payload['email'] ?? '';
+                }
             }
         }
     }
@@ -71,8 +89,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $authenticated) {
         try {
             $db = getAuthDB();
             
-            // Get current password hash
-            $stmt = $db->prepare("SELECT password_hash FROM users WHERE id = ?");
+            // Get current password hash and token_version
+            $stmt = $db->prepare("SELECT password_hash, token_version FROM users WHERE id = ?");
             $stmt->execute([$user_id]);
             $user = $stmt->fetch();
             
@@ -80,8 +98,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $authenticated) {
                 // Hash the new password
                 $password_hash = password_hash($new_password, PASSWORD_DEFAULT);
                 
-                // Update password
-                $stmt = $db->prepare("UPDATE users SET password_hash = ? WHERE id = ?");
+                // Update password and increment token_version to revoke all outstanding JWTs
+                $stmt = $db->prepare("UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?");
                 $stmt->execute([$password_hash, $user_id]);
                 
                 // Send notification email

@@ -195,7 +195,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['username'], $_POST['p
                         'exp' => $now + $jwt_expiry,
                         'sub' => (string)$user_id,
                         'username' => $username,
-                        'email' => $email
+                        'email' => $email,
+                        'tok_ver' => 1,
                     ];
                     
                     $jwt_token = createJWT($payload);

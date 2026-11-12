@@ -18,7 +18,7 @@ try {
     $db = getAuthDB();
     
     // Check if token exists and is valid
-    $stmt = $db->prepare("SELECT id, username, email FROM users WHERE magic_token = ? AND magic_token_expires > NOW()");
+    $stmt = $db->prepare("SELECT id, username, email, token_version FROM users WHERE magic_token = ? AND magic_token_expires > NOW()");
     $stmt->execute([$token]);
     $user = $stmt->fetch();
     
@@ -47,7 +47,8 @@ try {
             'exp' => $now + $jwt_expiry,
             'sub' => (string)$user['id'],
             'username' => $user['username'],
-            'email' => $user['email']
+            'email' => $user['email'],
+            'tok_ver' => (int)($user['token_version'] ?? 1),
         ];
         
         $jwt_token = createJWT($payload);

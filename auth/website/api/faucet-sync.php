@@ -7,10 +7,12 @@
  * POST - Save user's faucet data
  */
 
+require_once __DIR__ . '/../config.php';
+
 header('Content-Type: application/json');
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization');
+setCorsHeaders();
+header('Access-Control-Allow-Methods: GET, POST, OPTIONS', true);
+header('Access-Control-Allow-Headers: Content-Type, Authorization', true);
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(200);
@@ -50,6 +52,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Require a valid JWT and ensure it covers this user_id
+    $auth = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+    if (!preg_match('/Bearer\s+(.+)$/i', $auth, $m)) {
+        http_response_code(401);
+        echo json_encode(['success' => false, 'error' => 'Authentication required']);
+        exit;
+    }
+    $jwtPayload = validateJWTVersion($m[1]);
+    if (!$jwtPayload) {
+        http_response_code(401);
+        echo json_encode(['success' => false, 'error' => 'Invalid or expired token']);
+        exit;
+    }
+    // JWT sub is numeric; $userId here may be "id-username" or plain id
+    $jwtSub = (string)($jwtPayload['sub'] ?? '');
+    $userNumeric = strtok($userId, '-');
+    if ($jwtSub === '' || $userNumeric !== $jwtSub) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'error' => 'Forbidden']);
+        exit;
+    }
+
     $input = json_decode(file_get_contents('php://input'), true);
     $faucets = $input['faucets'] ?? [];
 

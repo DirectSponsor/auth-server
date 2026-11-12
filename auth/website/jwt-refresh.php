@@ -81,14 +81,19 @@ if (isset($payload['exp']) && ($now - $payload['exp']) > $grace_period) {
 // Verify user still exists in database
 try {
     $db = getAuthDB();
-    $stmt = $db->prepare("SELECT id, username FROM users WHERE id = ?");
+    $stmt = $db->prepare("SELECT id, username, email, token_version FROM users WHERE id = ?");
     $stmt->execute([$payload['sub']]);
     $user = $stmt->fetch();
     
     if (!$user) {
         sendError('User not found', 401);
     }
-    
+
+    // Reject if token_version has been incremented since this token was issued
+    if (isset($payload['tok_ver']) && (int)$payload['tok_ver'] !== (int)($user['token_version'] ?? 1)) {
+        sendError('Token has been revoked', 401);
+    }
+
     // Create new JWT token with extended expiration
     global $jwt_issuer, $jwt_expiry;
     
@@ -97,7 +102,9 @@ try {
         'iat' => $now,
         'exp' => $now + $jwt_expiry,
         'sub' => (string)$user['id'],
-        'username' => $user['username']
+        'username' => $user['username'],
+        'email' => $user['email'] ?? $payload['email'] ?? '',
+        'tok_ver' => (int)($user['token_version'] ?? 1),
     ];
     
     $new_token = createJWT($newPayload);

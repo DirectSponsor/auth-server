@@ -11,15 +11,25 @@
  * - POST action=push - Receive updates from sites
  */
 
+require_once __DIR__ . '/../config.php';
+
 header('Content-Type: application/json');
-header('Access-Control-Allow-Origin: *'); // TODO: Restrict to specific domains in production
-header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization');
+setCorsHeaders();
+header('Access-Control-Allow-Methods: GET, POST, OPTIONS', true);
+header('Access-Control-Allow-Headers: Content-Type, Authorization', true);
 
 // Handle preflight requests
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(200);
     exit;
+}
+
+// Extract Bearer token and validate with version check; returns payload or null
+function requireJWT() {
+    $auth = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+    if (!preg_match('/Bearer\s+(.+)$/i', $auth, $m)) return null;
+    $payload = validateJWTVersion($m[1]);
+    return $payload ?: null;
 }
 
 // Configuration
@@ -354,6 +364,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 
 // Handle POST requests
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // All writes require a valid JWT
+    $jwtPayload = requireJWT();
+    if (!$jwtPayload) {
+        http_response_code(401);
+        echo json_encode(['success' => false, 'error' => 'Authentication required']);
+        exit;
+    }
+
     $input = json_decode(file_get_contents('php://input'), true);
     
     if (!$input) {
@@ -367,6 +385,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $siteId = $input['site_id'] ?? '';
     $dataType = $input['data_type'] ?? '';
     $data = $input['data'] ?? null;
+
+    // Ensure the JWT owner matches the user being written
+    // JWT sub is the numeric user id; userId is "id-username"
+    $jwtUserId = (string)($jwtPayload['sub'] ?? '');
+    $userNumeric = strtok($userId, '-');
+    if ($jwtUserId === '' || $userNumeric !== $jwtUserId) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'error' => 'Forbidden']);
+        exit;
+    }
     
     // Validate inputs
     if (empty($userId) || empty($siteId) || empty($dataType)) {

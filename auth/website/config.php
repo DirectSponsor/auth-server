@@ -96,22 +96,77 @@ function createJWT($payload) {
     return $base64Header . "." . $base64Payload . "." . $base64Signature;
 }
 
+// Validate a JWT string; returns payload array on success, false on failure.
+// Checks signature and expiry only — callers must verify sub/iss/aud as needed.
+function validateJWT($token) {
+    global $jwt_secret;
+    $parts = explode('.', $token);
+    if (count($parts) !== 3) return false;
+    list($h, $p, $sig) = $parts;
+    $expected = base64UrlEncode(hash_hmac('sha256', "$h.$p", $jwt_secret, true));
+    if (!hash_equals($expected, $sig)) return false;
+    $payload = json_decode(base64UrlDecode($p), true);
+    if (!$payload || empty($payload['exp']) || $payload['exp'] < time()) return false;
+    return $payload;
+}
+
+// Like validateJWT but also checks tok_ver against the DB.
+// Use for write operations so a password change immediately invalidates outstanding tokens.
+// Requires the token_version column added by migration: scripts/migrate-token-version.sql
+function validateJWTVersion($token) {
+    $payload = validateJWT($token);
+    if (!$payload) return false;
+    $userId = $payload['sub'] ?? null;
+    $tokVer = $payload['tok_ver'] ?? null;
+    if (!$userId || $tokVer === null) return false;
+    try {
+        $db = getAuthDB();
+        $stmt = $db->prepare("SELECT token_version FROM users WHERE id = ?");
+        $stmt->execute([$userId]);
+        $row = $stmt->fetch();
+        if (!$row || (int)$row['token_version'] !== (int)$tokVer) return false;
+    } catch (Exception $e) {
+        error_log("validateJWTVersion DB error: " . $e->getMessage());
+        return false;
+    }
+    return $payload;
+}
+
 function validateRedirectUri($uri) {
-    global $allowed_redirects;
-    
-    // Check exact matches first
-    if (in_array($uri, $allowed_redirects)) {
-        return true;
+    // Parse the candidate URI and compare scheme+host exactly against an allowlist.
+    // A prefix/strpos check is unsafe: "https://roflfaucet.com.evil.com" would pass.
+    $parsed = parse_url($uri);
+    if (!$parsed || empty($parsed['scheme']) || empty($parsed['host'])) {
+        return false;
     }
-    
-    // Check if URI starts with any allowed base
-    foreach ($allowed_redirects as $allowed) {
-        if (strpos($uri, $allowed) === 0) {
-            return true;
-        }
+    $scheme = strtolower($parsed['scheme']);
+    $host   = strtolower($parsed['host']);
+
+    // Only allow https (except localhost/127 for dev)
+    $isLocal = ($host === 'localhost' || $host === '127.0.0.1');
+    if ($scheme !== 'https' && !$isLocal) {
+        return false;
     }
-    
-    return false;
+
+    $allowedHosts = [
+        'roflfaucet.com',
+        'www.roflfaucet.com',
+        'staging.roflfaucet.com',
+        'clickforcharity.net',
+        'www.clickforcharity.net',
+        'satoshihost.top',
+        'www.satoshihost.top',
+        'satoshihost.ddns.net',
+        'satoshihost.duckdns.org',
+        'faucetlist.org',
+        'www.faucetlist.org',
+        'directsponsor.net',
+        'www.directsponsor.net',
+        'localhost',
+        '127.0.0.1',
+    ];
+
+    return in_array($host, $allowedHosts, true);
 }
 
 // CORS headers for our known domains

@@ -1,0 +1,19 @@
+<?php
+// Local configuration with sensitive credentials
+// This file is excluded from git - never commit it!
+
+// Database connection (Auth Server)
+$auth_db_host = 'CHANGE_ME';
+$auth_db_name = 'CHANGE_ME';
+$auth_db_user = 'CHANGE_ME';
+$auth_db_pass = 'CHANGE_ME';
+
+// JWT Configuration
+$jwt_secret = 'CHANGE_ME';
+$jwt_algorithm = 'CHANGE_ME';
+$jwt_issuer = 'CHANGE_ME';
+$jwt_expiry = 3600; // 1 hour
+
+// Admin dashboard password (used by admin-users.php)
+define('ADMIN_PASSWORD', 'CHANGE_ME');
+?>

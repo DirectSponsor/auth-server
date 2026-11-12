@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['username'], $_POST['p
             $db = getAuthDB();
             
             // Get user from database
-            $stmt = $db->prepare("SELECT id, username, email, password_hash FROM users WHERE username = ?");
+            $stmt = $db->prepare("SELECT id, username, email, password_hash, token_version FROM users WHERE username = ?");
             $stmt->execute([$username]);
             $user = $stmt->fetch();
             
@@ -56,7 +56,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['username'], $_POST['p
                     'exp' => $now + $jwt_expiry,
                     'sub' => (string)$user['id'],
                     'username' => $user['username'],
-                    'email' => $user['email']
+                    'email' => $user['email'],
+                    'tok_ver' => (int)($user['token_version'] ?? 1),
                 ];
                 
                 $jwt_token = createJWT($payload);
