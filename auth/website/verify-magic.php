@@ -64,9 +64,8 @@ try {
              unset($_SESSION['login_redirect_uri']);
         }
         
-        // Append JWT
-        $separator = strpos($redirect_url, '?') !== false ? '&' : '?';
-        $final_url = $redirect_url . $separator . 'jwt=' . urlencode($jwt_token);
+        // Deliver JWT in fragment so it never reaches the server or appears in logs
+        $final_url = $redirect_url . '#jwt=' . rawurlencode($jwt_token);
         
         header("Location: $final_url");
         exit;

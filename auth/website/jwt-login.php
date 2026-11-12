@@ -62,17 +62,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['username'], $_POST['p
                 
                 $jwt_token = createJWT($payload);
                 
-                // Redirect with JWT token
+                // Redirect with JWT token in URL fragment (#jwt=) so it never
+                // reaches the server, appears in access logs, or leaks via Referer.
                 if ($redirect_uri) {
-                    // Split off any fragment (#) so ?jwt= is placed before it
-                    $fragment = '';
-                    $base_uri = $redirect_uri;
-                    if (($hash_pos = strpos($redirect_uri, '#')) !== false) {
-                        $fragment = substr($redirect_uri, $hash_pos);
-                        $base_uri = substr($redirect_uri, 0, $hash_pos);
-                    }
-                    $separator = strpos($base_uri, '?') !== false ? '&' : '?';
-                    $redirect_url = $base_uri . $separator . 'jwt=' . urlencode($jwt_token) . $fragment;
+                    $redirect_url = $redirect_uri . '#jwt=' . rawurlencode($jwt_token);
                     header("Location: $redirect_url");
                     exit;
                 } else {
