@@ -330,7 +330,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                 $responseData = [];
                 break;
             case 'balance':
-                $responseData = ['coins' => $userData['balance']['coins'] ?? 0];
+                $responseData = [
+                    'coins' => $userData['balance']['coins'] ?? 0,
+                    'last_updated' => isset($userData['last_balance_update'])
+                        ? strtotime($userData['last_balance_update']) : null
+                ];
                 break;
             case 'points':
                 $responseData = ['points' => $userData['balance']['points'] ?? 0];
@@ -364,33 +368,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 
 // Handle POST requests
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    // All writes require a valid JWT
-    $jwtPayload = requireJWT();
-    if (!$jwtPayload) {
-        http_response_code(401);
-        echo json_encode(['success' => false, 'error' => 'Authentication required']);
-        exit;
-    }
-
     $input = json_decode(file_get_contents('php://input'), true);
-    
+
     if (!$input) {
         http_response_code(400);
         echo json_encode(['success' => false, 'error' => 'Invalid JSON']);
         exit;
     }
-    
+
+    // Auth: user JWT, or the shared site secret for server-to-server
+    // pushes (sync daemons write on behalf of many users; same secret
+    // mechanism as update_balance.php).
+    $jwtPayload = requireJWT();
+    $_secretFile = '/etc/ds-balance-secret';
+    $siteSecret = file_exists($_secretFile) ? trim(file_get_contents($_secretFile)) : '';
+    $serviceAuth = $siteSecret !== '' && hash_equals($siteSecret, $input['secret'] ?? '');
+
+    if (!$jwtPayload && !$serviceAuth) {
+        http_response_code(401);
+        echo json_encode(['success' => false, 'error' => 'Authentication required']);
+        exit;
+    }
+
     $action = $input['action'] ?? '';
     $userId = $input['user_id'] ?? '';
     $siteId = $input['site_id'] ?? '';
     $dataType = $input['data_type'] ?? '';
     $data = $input['data'] ?? null;
 
-    // Ensure the JWT owner matches the user being written
+    // Ensure the JWT owner matches the user being written.
+    // Service-secret pushes are already trusted; skip the sub check.
     // JWT sub is the numeric user id; userId is "id-username"
     $jwtUserId = (string)($jwtPayload['sub'] ?? '');
     $userNumeric = strtok($userId, '-');
-    if ($jwtUserId === '' || $userNumeric !== $jwtUserId) {
+    if (!$serviceAuth && ($jwtUserId === '' || $userNumeric !== $jwtUserId)) {
         http_response_code(403);
         echo json_encode(['success' => false, 'error' => 'Forbidden']);
         exit;
