@@ -81,6 +81,15 @@ Because a site can also write its own copy, conflicts are possible; they are rar
 writes funnel through this box (one conflict file in the ten months to November 2026). With the
 merger dead, a conflict now stays unresolved instead of being merged.
 
+**Why files and not API reads** (Andy's recollection, 2026-11-29, not verified against the original
+decision): the aim was to keep requests between the boxes to a minimum and stay resource-frugal —
+a balance file the site already holds costs nothing to read, where an API call per page view does.
+That reasoning still holds for the busy end of the network: **roflfaucet** is the only site with
+high-frequency balance traffic (games, chat polling). The others are deliberately slow —
+clickforcharity's PTC model does one action per visit and a visit takes at least 15 seconds. Any move
+to API reads has to survive roflfaucet's request rate; that is the open design question, not the
+file layout itself.
+
 ## Endpoints
 
 | URL | Does |
@@ -181,6 +190,10 @@ commits pushed.
   after the tidy-up, not during it.
 - **Retiring syncthing** would mean repointing the local-file readers listed under Data to API calls
   first. Bigger than it sounds; not a docs task.
+- **How to keep balances updating reliably without a request per page view** — the reason the file
+  sync exists. Split the two halves when this is taken up: writes already go through
+  `api/update_balance.php` per event (roflfaucet's games are the only high-rate writer); reads are
+  the cheap part today and are what would get expensive. Undecided, deliberately deferred.
 
 ## Archive
 
