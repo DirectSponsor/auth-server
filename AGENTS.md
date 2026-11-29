@@ -55,13 +55,31 @@ profiles are still flat files**, not database rows. A new site can therefore joi
 file-sync call, without a schema. When changing anything that touches both, check both still agree
 for a test user.
 
-**What syncthing actually moves (2026-11-29).** `syncthing-hub.service` shares one folder, `userdata`
-(label `UserData`, type `sendreceive`, fsWatcher plus an hourly rescan) with two peers,
-**ROFLFaucet** and **ClickForCharity**. That folder includes `balances/`, so balances are still
-replicated by file sync even though the user table is in MySQL. Writes funnel through
-`api/update_balance.php` on this box, which is why conflicts are rare — there was exactly one
-conflict file in the ten months to November 2026 — but with the merger dead a conflict now stays
-unresolved instead of being merged.
+**What syncthing actually moves (2026-11-29).** One folder, id `userdata`, label `UserData`,
+type `sendreceive`, fsWatcher plus an hourly rescan. It is shared by three machines, each mapping
+the same folder id to **its own** path:
+
+| Node | Syncthing home | Local folder path |
+|---|---|---|
+| `es3-auth` (this box) | `/var/directsponsor-data/.config/syncthing` | `/var/directsponsor-data/userdata` |
+| `es7-roflfaucet` (device "ROFLFaucet") | `/var/roflfaucet-data/.config/syncthing` | `/var/roflfaucet-data/userdata` |
+| `es1` (device "ClickForCharity") | `/var/clickforcharity-data/.config/syncthing` | `/var/clickforcharity-data/userdata` |
+
+All three are connected and error-free (checked 2026-11-29, syncthing v1.30.0), and the copies are
+live — balances updated that same day.
+
+**The sync is a read path, not drift checking.** Balances are *written* centrally here
+(`api/update_balance.php`), but site PHP still reads its **local** copy, so removing syncthing would
+break these:
+
+- roflfaucet: `session-bridge.php:223`, `admin/manage-roles.php:21`,
+  `scripts/daily-balance-rollup.php:17`
+- clickforcharity: `api/update-user-platforms.php` (reads *and* writes balances),
+  `api/get-skipped-tasks.php`, `api/backup-userdata.php`
+
+Because a site can also write its own copy, conflicts are possible; they are rare because most
+writes funnel through this box (one conflict file in the ten months to November 2026). With the
+merger dead, a conflict now stays unresolved instead of being merged.
 
 ## Endpoints
 
@@ -161,6 +179,8 @@ commits pushed.
 - The dead conflict-resolver cron above, and what should replace it. A periodic *checker* (count
   `*.sync-conflict-*`, alert on any) probably fits the current rate better than a merger — decide
   after the tidy-up, not during it.
+- **Retiring syncthing** would mean repointing the local-file readers listed under Data to API calls
+  first. Bigger than it sounds; not a docs task.
 
 ## Archive
 
