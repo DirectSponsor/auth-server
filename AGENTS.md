@@ -50,9 +50,18 @@ If this is down, nobody can log in anywhere. Treat it as the most fragile piece 
 | `/var/directsponsor-data/logs/`, `sync.log*` | Logs. `conflict-resolver.log` is 29 MB of a dead cron (see Gotchas). `sync.log` was 50 MB on 2026-11-29; `/root/rotate_logs.sh` only rotates it once it passes a size threshold, so it grows for days at a time |
 | `/etc/ds-balance-secret`, `/etc/ds-notify-secret` | Shared secrets for site-to-site pushes, `root:apache` 0640 |
 
-**Two stores, on purpose.** Logins and account metadata live in MySQL; balances, avatars and
-profiles live in flat files. A new site can therefore join with a JWT and a file-sync call, without
-a schema. When changing anything that touches both, check both still agree for a test user.
+**Two stores, on purpose.** Logins and account metadata live in MySQL; **balances, avatars and
+profiles are still flat files**, not database rows. A new site can therefore join with a JWT and a
+file-sync call, without a schema. When changing anything that touches both, check both still agree
+for a test user.
+
+**What syncthing actually moves (2026-11-29).** `syncthing-hub.service` shares one folder, `userdata`
+(label `UserData`, type `sendreceive`, fsWatcher plus an hourly rescan) with two peers,
+**ROFLFaucet** and **ClickForCharity**. That folder includes `balances/`, so balances are still
+replicated by file sync even though the user table is in MySQL. Writes funnel through
+`api/update_balance.php` on this box, which is why conflicts are rare — there was exactly one
+conflict file in the ten months to November 2026 — but with the merger dead a conflict now stays
+unresolved instead of being merged.
 
 ## Endpoints
 
@@ -149,7 +158,9 @@ commits pushed.
   `api/deleted-users.php?since=TS`) and the optional sign-in block are still to do.
 - `README.md` §"TODO: backup improvements" — wants daily/hourly incremental copies of
   `/var/directsponsor-data/` instead of weekly-only.
-- The dead conflict-resolver cron above.
+- The dead conflict-resolver cron above, and what should replace it. A periodic *checker* (count
+  `*.sync-conflict-*`, alert on any) probably fits the current rate better than a merger — decide
+  after the tidy-up, not during it.
 
 ## Archive
 
