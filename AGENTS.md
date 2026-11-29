@@ -47,7 +47,7 @@ If this is down, nobody can log in anywhere. Treat it as the most fragile piece 
 | MySQL `directsponsor_oauth` | `users` (credentials, `token_version`, reset/magic/verification tokens) and `login_log` |
 | `/var/directsponsor-data/userdata/` | `balances/` (433 files), `avatars/`, `balance-tiers/` |
 | `/var/directsponsor-data/users/` | Three `*.txt.backup` files from the pre-database era — nothing reads them |
-| `/var/directsponsor-data/logs/`, `sync.log*` | Logs. `conflict-resolver.log` is 29 MB of a dead cron (see Gotchas) |
+| `/var/directsponsor-data/logs/`, `sync.log*` | Logs. `conflict-resolver.log` is 29 MB of a dead cron (see Gotchas). `sync.log` was 50 MB on 2026-11-29; `/root/rotate_logs.sh` only rotates it once it passes a size threshold, so it grows for days at a time |
 | `/etc/ds-balance-secret`, `/etc/ds-notify-secret` | Shared secrets for site-to-site pushes, `root:apache` 0640 |
 
 **Two stores, on purpose.** Logins and account metadata live in MySQL; balances, avatars and
@@ -107,9 +107,13 @@ Three things bite:
    is about to be deleted; the real rsync keeps it. Answer `y` and check afterwards that
    `config.local.php` is still there.
 
+4. **The remote snapshot never accumulates.** `backup_remote_code()` escapes the timestamp inside
+the ssh string, so it writes `auth-server-$ts.tar.gz` literally: every deploy overwrites the same
+file in `/var/backups/auth-server/code/`. There is one remote rollback point, not a history — the
+local tarballs in `~/backups/auth-server-deploys/` (last 6 kept) are the real snapshots.
+
 It also pushes to `origin main` **before** the pre-deploy checks, so a failed deploy still leaves
-commits pushed; and it keeps the last 6 local tarballs in `~/backups/auth-server-deploys/` and remote
-snapshots in `/var/backups/auth-server/code/`.
+commits pushed.
 
 ## Gotchas
 
@@ -121,12 +125,19 @@ snapshots in `/var/backups/auth-server/code/`.
 - **`.htaccess` sends `Access-Control-Allow-Origin: https://roflfaucet.com` for every response**,
   while PHP sets CORS dynamically per origin. The two conflict (audit item M5); PHP wins in practice,
   but do not add another static CORS header there.
-- **The conflict-resolver cron is dead (2026-11-29).** `/root`'s crontab runs
-  `api/resolve-conflicts.php` every 10 minutes, but that file was removed; the job fails every run
-  into a 29.6 MB `/var/directsponsor-data/logs/conflict-resolver.log`. Either restore the file or
-  drop the cron line — right now it only writes noise.
-- **`README.md` used to claim syncthing owns `/var/directsponsor-data/`.** It does not; syncthing is
-  not running on `es3-auth`. The data sits on local disk and is protected by the backup scripts.
+- **The conflict-resolver cron has been dead since 2026-01-18 16:00.** `/root`'s crontab runs
+  `api/resolve-conflicts.php` every 10 minutes. The log shows it working until that minute, then
+  43,070 consecutive `Could not open input file` lines (29.6 MB) — about 300 days of noise in
+  `/var/directsponsor-data/logs/conflict-resolver.log`. The file is missing from the live docroot and
+  the tracked copy sits at the **repo root**, not in `auth/website/api/`, and is deleted in the
+  working tree. Decide: restore it properly, or drop the cron line and the log. This matters more
+  than it looks: `syncthing-hub.service` still creates conflict files (one on 2026-11-24), so for
+  roughly 300 days conflicts have been piling up with nothing merging them.
+- **The sync daemon is `syncthing-hub.service`, not `syncthing` (2026-11-29).** It runs as user
+  `apache` with home `/var/directsponsor-data/.config/syncthing` and is enabled. Checking
+  `systemctl is-active syncthing` returns *inactive* and tells you nothing — use
+  `systemctl status syncthing-hub`. It is what produces the `*.sync-conflict-*` files in
+  `userdata/`; one appeared as recently as 2026-11-24.
 - **Two names for one server.** `hub` and `es3-auth` are aliases for the same machine. Use `es3-auth`
   in new writing; `servers/AGENTS.md` holds the fleet naming.
 

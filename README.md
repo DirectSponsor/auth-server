@@ -2,7 +2,7 @@
 
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/DirectSponsor/auth-server)
 
-This repository mirrors the PHP authentication stack that runs on `auth.directsponsor.org`. It keeps the **code** (`auth/website/`) and the **runtime data** (`/var/directsponsor-data/` on the server) apart, so a deploy can never overwrite user data. There is no sync daemon involved: the data sits on the server's own disk and the backup scripts protect it.
+This repository mirrors the PHP authentication stack that runs on `auth.directsponsor.org`. It keeps the **code** (`auth/website/`) and the **runtime data** (`/var/directsponsor-data/` on the server) apart, so a deploy can never overwrite user data. The data directory is continuously synced by **`syncthing-hub.service`** (runs as user `apache`, home `/var/directsponsor-data/.config/syncthing`), which can leave `*.sync-conflict-*` files behind; the weekly backups are the recovery point.
 
 > Agent-facing conventions, endpoint map and gotchas: **`AGENTS.md`** in this folder.
 
