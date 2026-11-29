@@ -2,7 +2,9 @@
 
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/DirectSponsor/auth-server)
 
-This repository mirrors the PHP authentication stack that runs on `auth.directsponsor.org`. It intentionally keeps the **code** (`auth/website/`) and the **runtime data** (`data/`) separate so we can manage deployments safely while `syncthing` (or another sync tool) owns the live `/var/directsponsor-data` directory.
+This repository mirrors the PHP authentication stack that runs on `auth.directsponsor.org`. It keeps the **code** (`auth/website/`) and the **runtime data** (`/var/directsponsor-data/` on the server) apart, so a deploy can never overwrite user data. There is no sync daemon involved: the data sits on the server's own disk and the backup scripts protect it.
+
+> Agent-facing conventions, endpoint map and gotchas: **`AGENTS.md`** in this folder.
 
 ## Layout
 
@@ -15,7 +17,7 @@ auth-server/
 └── README.md              # This file
 ```
 
-- **`auth/website/`** should contain the files currently in `auth-server-backup-2025-12-14/website/`. Keep this folder under version control and push it to GitHub like any other site.
+- **`auth/website/`** is the source of truth for the code. Keep it under version control and push it to GitHub like any other site. The live copy is `/var/www/auth.directsponsor.org/public_html/`, which also holds `config.local.php` — that one file is never in git and never deployed.
 - **`data/`** stays out of Git. When you need a local snapshot for testing, copy it with `rsync` from the production server into this folder, but never write it back through the deploy script.
 
 ## Deploy script
@@ -29,27 +31,32 @@ auth-server/
 5. `rsync`s the code to the remote host, excluding any `data/` folder to avoid overwriting live profiles/balances.
 6. Sets permissions on the remote host to keep PHP runnable (matching the patterns from the other deploy script).
 
-Before running `deploy.sh`, edit the configuration block at the top of the file to match:
+The configuration block at the top is already set for this network:
 
 ```bash
-AUTH_REMOTE_HOST="your-auth-server"
-AUTH_REMOTE_CODE_PATH="/var/www/auth-server/website"
-AUTH_REMOTE_BACKUP_DIR="/var/backups/auth-server/code"
+REMOTE_HOST="es3-auth"
+REMOTE_CODE_PATH="/var/www/auth.directsponsor.org/public_html"
+REMOTE_BACKUP_DIR="/var/backups/auth-server/code"
 LOCAL_CODE_DIR="auth/website"
 LOCAL_BACKUP_DIR="$HOME/backups/auth-server-deploys"
 GIT_REMOTE="origin"
 GIT_BRANCH="main"
 ```
 
-Each value should match your environment (hostname, paths, branch). Keep `/data/` outside `LOCAL_CODE_DIR`, and the script will never `rm -rf` it.
+It is interactive (two prompts) and needs a real terminal. Note that its deletion preview omits the
+`config.local.php` exclude that the real rsync has, so it can claim the live config will be deleted
+when it will not — `AGENTS.md` §Deploy has the details.
 
 ## Rebuilding the server
 
 If the production server is wiped:
 
 1. Clone this repo and copy `auth/website/` onto the server (e.g., `/var/www/auth-server/website/`).
-2. Restore the JWT secrets and `$allowed_redirects` list from `config.php`.
-3. Sync `/var/directsponsor-data` from the latest backup or `syncthing` source.
+2. Restore `config.local.php` — the JWT secret, database credentials and admin password — from the
+   hp3 master (`~/secrets/auth-server/config.local.php`). `$allowed_redirects` is in the committed
+   `config.php`.
+3. Restore `/var/directsponsor-data` from the latest weekly archive in `/root/hub_backups/` on either
+   backup server.
 4. Run `deploy.sh` from the repo root to push any remaining tweaks and confirm the code works.
 
 Add any new docs or scripts under this folder so your AI or colleagues know where to look.
@@ -100,6 +107,25 @@ tar -xzf hub-backup-*/userdata.tar.gz -C /
 - **Filter dropdown** — filter by: all users, active (logged in), never logged in, unverified email
 
 The admin password is set via `define('ADMIN_PASSWORD', '...')` in `config.local.php` (never committed to git).
+
+> `config.local.php` must never live in `~/work` — as of 2026-10-21 the editable
+> master is `~/secrets/auth-server/config.local.php` (hp3) and the live copy is
+> `/var/www/auth.directsponsor.org/public_html/config.local.php` on es3-auth.
+> `config.local.php.example` in this repo documents the variable names only.
+
+## Monitoring
+
+Site health checks (including the PTC page task-render check) live in a **separate repo**:
+
+```
+~/work/monitors/
+├── check_links.py          # Playwright check: loads ptc.html, verifies tasks render
+└── .github/workflows/      # GitHub Actions schedules (daily 9 AM UTC)
+```
+
+Telegram alerts are sent via the bot configured in GitHub Secrets (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`). The VPS-based backup alerts (`/root/telegram-notify.sh`) are separate and live on the clickforcharity server itself.
+
+---
 
 ## Spam protection
 
