@@ -161,14 +161,13 @@ commits pushed.
 - **`.htaccess` sends `Access-Control-Allow-Origin: https://roflfaucet.com` for every response**,
   while PHP sets CORS dynamically per origin. The two conflict (audit item M5); PHP wins in practice,
   but do not add another static CORS header there.
-- **The conflict-resolver cron has been dead since 2026-01-18 16:00.** `/root`'s crontab runs
-  `api/resolve-conflicts.php` every 10 minutes. The log shows it working until that minute, then
-  43,070 consecutive `Could not open input file` lines (29.6 MB) — about 300 days of noise in
-  `/var/directsponsor-data/logs/conflict-resolver.log`. The file is missing from the live docroot and
-  the tracked copy sits at the **repo root**, not in `auth/website/api/`, and is deleted in the
-  working tree. Decide: restore it properly, or drop the cron line and the log. This matters more
-  than it looks: `syncthing-hub.service` still creates conflict files (one on 2026-11-24), so for
-  roughly 300 days conflicts have been piling up with nothing merging them.
+- **The conflict-resolver cron is gone, and nothing replaces it yet (removed 2026-11-29).** It had
+  been dead since 2026-01-18 16:00: cron ran `api/resolve-conflicts.php` every 10 minutes while the
+  file was missing, so it wrote 43,070 `Could not open input file` lines into
+  `/var/directsponsor-data/logs/conflict-resolver.log` (29.6 MB) for about 300 days. The line was
+  removed from `/root`'s crontab, backed up first at `/root/crontab-backup-20261129.txt`; the stale
+  log is still on disk. Nothing merges or reports conflicts now — that decision is under Open, and
+  `syncthing-hub.service` is still producing conflict files (one on 2026-11-24).
 - **The sync daemon is `syncthing-hub.service`, not `syncthing` (2026-11-29).** It runs as user
   `apache` with home `/var/directsponsor-data/.config/syncthing` and is enabled. Checking
   `systemctl is-active syncthing` returns *inactive* and tells you nothing — use
