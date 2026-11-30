@@ -70,7 +70,7 @@ backup_remote_code() {
     ssh "$REMOTE_HOST" "
         mkdir -p '$REMOTE_BACKUP_DIR'
         ts=\"\$(date +'%Y%m%d-%H%M%S')\"
-        tar -czf '$REMOTE_BACKUP_DIR/auth-server-\$ts.tar.gz' -C '$REMOTE_CODE_PATH/..' '$(basename "$REMOTE_CODE_PATH")'
+        tar -czf \"\$REMOTE_BACKUP_DIR/auth-server-\$ts.tar.gz\" -C '$REMOTE_CODE_PATH/..' '$(basename "$REMOTE_CODE_PATH")'
     "
     success "Remote code snapshot stored."
 }
