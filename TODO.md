@@ -1,5 +1,14 @@
 # Auth Server TODOs
 
+- [ ] Verify the remote snapshot at the next authorised deploy (no test deploy).
+  The local `deploy.sh` now expands `$REMOTE_BACKUP_DIR` locally and `$ts` on
+  es3. Confirm a dated archive under `/var/backups/auth-server/code/`; the
+  only archive there at the read-only 2026-12-01 check was the old literal
+  `auth-server-$ts.tar.gz` (dated 2026-11-29). The local fix has not yet been
+  run on es3. (Local script fixed 2026-12-01)
+- [ ] **Remove the junk empty `<folder id="">` entry from Syncthing's `config.xml`** — harmless, but
+  it is an entry with no ID. Back the file up before editing it. (Found 2026-11-29)
+
 ## Account deletion — live & tested (deployed 2026-11-02)
 
 - [x] End-to-end tested by Andy (request → email → cancel) 2026-11-02
